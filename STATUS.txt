@@ -604,3 +604,11 @@ OWNER DECISIONS (10 Nov 2026)
               today's code failed 2 of 20 and 0 of 20; four listening pipes 0 of 20 and 1 of 20; a 10 s connect wait 0 of
               20 and 0 of 20 (runs 46169382662-46170336806). That did not reliably reproduce it, so no product change yet;
               the new message named the screen text in every forced failure. Test change only.
+29 Nov  The three offline staff unlock tests wait until the PC's offline cache holds the new staff member, not just for
+              a newer file (Kushagra chose this, 29 Nov). A refresh that fetched before the staff setup can save after it,
+              so the file looked new but lacked that staff member, and the offline unlock said "not set up". Forced on test
+              branches by a 3 s pause between fetch and save, 5 loops of the offline tests per machine: today's wait failed
+              3 of 5 loops on x64 (0 of 5 on ARM, where the fault never showed); waiting for two saves 3 of 10; waiting for
+              the staff member in the decrypted cache 0 of 10; waiting for newer server data 0 of 10; a fixed 6 s pause
+              0 of 10 but tied to the refresh interval (runs 46266618800-46266652832). Test change only. Found on the way:
+              two refreshes can overlap and the older can save last (next item).
