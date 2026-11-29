@@ -85,6 +85,9 @@ public sealed partial class CafeCore : IDisposable
         _db.Open();
         // schema version: a newer program adds its changes as version 2, 3... and never reads a newer database by mistake
         const int SchemaVersion = 7; // 2: owner two-step login; 3: time-expiry setting; 4: offline sales; 5: separate offline secrets and per-person replay; 6: offline unlock controls and sale minutes; 7: PC key tied to the first PC that uses it
+        // Saves go to the write-ahead log, one disk write each, instead of rewriting a journal: the old way sometimes took
+        // 1-3 s and held up every PC. FULL keeps each save on disk before it returns, so money records survive a power cut.
+        Exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL");
         if (Scalar<long>("PRAGMA user_version") > SchemaVersion) { _db.Dispose(); throw new CafeException("The cafe data comes from a newer version of this program. Install the newer version."); }
         Exec("""
             PRAGMA foreign_keys = ON;

@@ -622,3 +622,14 @@ OWNER DECISIONS (10 Nov 2026)
               (refused all updates for 10 of 10 runs per machine after the counter clock was moved back a day), one ask at
               a time with skipping (passed, but new staff reached the PC in about 12 s instead of 5.5 s; runs 46287274699,
               46287304385), and one at a time with waiting (passed; asks could pile up while the counter is slow).
+30 Nov  The counter's database saves through a write-ahead log, with each save on disk before it returns (Kushagra chose
+              this, 30 Nov). Cause of the rare "lock screen did not go away after login": every database step on the
+              counter takes turns, and a save in the old journal mode sometimes took 1-3 s on the test machines, so the
+              PCs' checks and logins queued behind it past the PC's 3 s limit; the login itself went through (time
+              started) but its answer never reached the PC. Full UI tests, 10 rounds per machine per option: today 3
+              answers too late on x64, 14 and 24 saves over 1 s (x64, ARM); write-ahead log with full saving 0 late,
+              0 and 4 saves over 1 s; write-ahead log with lighter saving 1 late, 0 and 0, but saves from just before a
+              power cut can be lost, so not used for money records; writing "last seen" at most every 5 s 0 late, 8 and
+              11 (runs 46298855803-46298974918). The log file is encrypted like the database (new test). Known limit: a
+              rare slow disk write still holds up every request while it lasts (one 3.2 s save seen once). The database
+              key cannot be changed while in this mode; nothing changes it today.

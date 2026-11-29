@@ -832,6 +832,15 @@ public sealed class BillingTests : IDisposable
     }
 
     [Fact]
+    public void Database_saves_through_its_write_ahead_log_and_the_log_is_unreadable_too()
+    {
+        _cafe.TopUp(_staff, _cust, "cash", 500);
+        var log = File.ReadAllBytes(_file + "-wal"); // read while open: saves stay here until the database closes
+        Assert.NotEmpty(log);
+        Assert.DoesNotContain("Ravi", System.Text.Encoding.UTF8.GetString(log));
+    }
+
+    [Fact]
     public void Pin_login_locks_after_three_wrong_tries_for_ten_minutes_and_says_nothing_specific()
     {
         Assert.Equal(_cust, _cafe.Login("9000000003", "2222"));
