@@ -371,10 +371,7 @@ public sealed class OfflineLockTests
             await rig.Post("/staff/rate-cards/use", new { name = "Quarter hours" }, owner);
             var secret = await rig.EnrollStaffTwoStep();
             var enrolledStep = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30;
-            var cacheAfterSetup = DateTime.UtcNow;
-            Rig.WaitFor(() => File.Exists(rig.OfflineCacheFile)
-                && File.GetLastWriteTimeUtc(rig.OfflineCacheFile) > cacheAfterSetup, 20,
-                "watchdog did not refresh the enrolled staff key");
+            rig.WaitForStaffInOfflineCache();
             Rig.WaitFor(() => DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30 > enrolledStep, 35,
                 "authenticator did not advance to a fresh step after enrollment");
             rig.StopServer();
@@ -434,10 +431,7 @@ public sealed class OfflineLockTests
         {
             using var app = Application.Attach(agent.Id);
             var secret = await rig.EnrollStaffTwoStep();
-            var cacheAfterSetup = DateTime.UtcNow;
-            Rig.WaitFor(() => File.Exists(rig.OfflineCacheFile)
-                && File.GetLastWriteTimeUtc(rig.OfflineCacheFile) > cacheAfterSetup, 20,
-                "watchdog did not refresh the offline unlock cache");
+            rig.WaitForStaffInOfflineCache();
             rig.StopServer();
 
             Window? Find() => app.GetAllTopLevelWindows(rig.Ui).FirstOrDefault(w => w.Properties.AutomationId.ValueOrDefault == "LockScreen");
@@ -480,9 +474,7 @@ public sealed class OfflineLockTests
         {
             using var app = Application.Attach(agent.Id);
             var secret = await rig.EnrollStaffTwoStep();
-            var cacheAfterSetup = DateTime.UtcNow;
-            Rig.WaitFor(() => File.Exists(rig.OfflineCacheFile)
-                && File.GetLastWriteTimeUtc(rig.OfflineCacheFile) > cacheAfterSetup, 20, "watchdog did not cache staff keys");
+            rig.WaitForStaffInOfflineCache();
             rig.StopServer();
             Window? Find() => app.GetAllTopLevelWindows(rig.Ui).FirstOrDefault(w => w.Properties.AutomationId.ValueOrDefault == "LockScreen");
             Window LockWindow()
@@ -1106,6 +1098,35 @@ sealed class Rig : IDisposable
     public Rig(bool offlineLockTest = false) => StartServer(offlineLockTest);
     public string TokenFile => Path.Combine(_pcDir, "pc.token");
     public string OfflineCacheFile => Path.Combine(_pcDir, "offline-unlock.bin");
+
+    // A cache refresh that began before the staff setup can write after it, without that staff member (it then says "not set
+    // up" once the counter is gone), so wait until the cache itself holds the staff phone. The cache is protected with the
+    // machine's Windows key, which this test, running as an administrator on the same PC, can read.
+    public void WaitForStaffInOfflineCache() =>
+        WaitFor(() => CacheText().Contains("9000000002"), 20, "watchdog did not cache staff keys", CacheText);
+
+    string CacheText()
+    {
+        try
+        {
+            var bytes = File.ReadAllBytes(OfflineCacheFile);
+            var handle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+            try
+            {
+                var input = new CacheBlob { Length = bytes.Length, Data = handle.AddrOfPinnedObject() };
+                if (!CryptUnprotectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, out var output)) return "";
+                try { var clear = new byte[output.Length]; Marshal.Copy(output.Data, clear, 0, clear.Length); return System.Text.Encoding.UTF8.GetString(clear); }
+                finally { LocalFree(output.Data); }
+            }
+            finally { handle.Free(); }
+        }
+        catch (IOException) { return ""; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct CacheBlob { public int Length; public IntPtr Data; }
+    [DllImport("crypt32.dll", SetLastError = true)]
+    static extern bool CryptUnprotectData(ref CacheBlob input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out CacheBlob output);
+    [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr memory);
     public string TimeLockSettingFile => Path.Combine(_pcDir, "time-lock-setting.json");
     public string AgentArgs => $"--server {Url} --token-file \"{TokenFile}\" --pin-file \"{Path.Combine(_pcDir, "server.pin")}\" --name \"Test Cafe\" --logs \"{Path.Combine(_pcDir, "logs")}\"";
 
