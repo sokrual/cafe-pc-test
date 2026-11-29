@@ -835,7 +835,10 @@ public sealed class BillingTests : IDisposable
     public void Database_saves_through_its_write_ahead_log_and_the_log_is_unreadable_too()
     {
         _cafe.TopUp(_staff, _cust, "cash", 500);
-        var log = File.ReadAllBytes(_file + "-wal"); // read while open: saves stay here until the database closes
+        // read while open (saves stay here until the database closes); SQLite holds the file for writing
+        using var file = new FileStream(_file + "-wal", FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        var log = new byte[file.Length];
+        file.ReadExactly(log);
         Assert.NotEmpty(log);
         Assert.DoesNotContain("Ravi", System.Text.Encoding.UTF8.GetString(log));
     }
