@@ -466,6 +466,28 @@ public sealed class OfflineLockTests
     }
 
     [Fact]
+    public async Task An_older_offline_refresh_does_not_replace_a_newer_one()
+    {
+        using var rig = new Rig();
+        var agent = rig.StartAgent();
+        try
+        {
+            // Refreshes asked before the staff setup get their answer 9 s late; one asked after it answers at once.
+            File.WriteAllText(rig.SlowOfflineDataFile, "");
+            Rig.WaitFor(() => new FileInfo(rig.SlowOfflineDataFile).Length > 0, 40, "no offline refresh came");
+            await rig.EnrollStaffTwoStep();
+            rig.WaitForStaffInOfflineCache();
+            var until = DateTime.UtcNow.AddSeconds(10); // past the slow answer
+            while (DateTime.UtcNow < until)
+            {
+                Assert.True(rig.StaffInOfflineCache(), "an older refresh replaced the newer offline cache");
+                Thread.Sleep(250);
+            }
+        }
+        finally { Rig.Kill(agent); }
+    }
+
+    [Fact]
     public async Task Three_wrong_offline_codes_pause_unlock_for_ten_minutes()
     {
         using var rig = new Rig();
@@ -1096,14 +1118,18 @@ sealed class Rig : IDisposable
     HttpClient _http = null!;
 
     public Rig(bool offlineLockTest = false) => StartServer(offlineLockTest);
+    public string SlowOfflineDataFile => Path.Combine(Data, "slow-offline-data");
     public string TokenFile => Path.Combine(_pcDir, "pc.token");
     public string OfflineCacheFile => Path.Combine(_pcDir, "offline-unlock.bin");
 
     // A cache refresh that began before the staff setup can write after it, without that staff member (it then says "not set
     // up" once the counter is gone), so wait until the cache itself holds the staff phone. The cache is protected with the
     // machine's Windows key, which this test, running as an administrator on the same PC, can read.
-    public void WaitForStaffInOfflineCache() =>
-        WaitFor(() => CacheText().Contains("9000000002"), 20, "watchdog did not cache staff keys", CacheText);
+    public void WaitForStaffInOfflineCache() => WaitFor(StaffInOfflineCache, 20, "watchdog did not cache staff keys", CacheText);
+
+    // In the cache's staff list; the phone also stays in its used-codes list after the staff list loses it.
+    public bool StaffInOfflineCache() => CacheText() is { Length: > 0 } text
+        && System.Text.Json.Nodes.JsonNode.Parse(text)?["Accounts"]?.ToJsonString().Contains("9000000002") == true;
 
     string CacheText()
     {
@@ -1138,7 +1164,7 @@ sealed class Rig : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        foreach (var a in new[] { "--data", Data, "--seed-test", "--port", "5443" }) start.ArgumentList.Add(a);
+        foreach (var a in new[] { "--data", Data, "--seed-test", "--port", "5443", "--test-slow-offline-data", SlowOfflineDataFile }) start.ArgumentList.Add(a);
         if (offlineLockTest) start.ArgumentList.Add("--seed-offline-lock");
         _server = new Process { StartInfo = start };
         _server.OutputDataReceived += (_, e) => { lock (_serverLog) _serverLog.AppendLine(e.Data); };

@@ -147,10 +147,13 @@ app.MapGet("/pc/update/file/{*path}", (HttpContext c, string path) =>
         ? Results.Stream(File.OpenRead(full), "application/octet-stream")
         : Results.NotFound();
 });
-app.MapGet("/pc/offline-unlock-data", (HttpContext c) =>
+var slowOfflineData = Arg("--test-slow-offline-data"); // tests only: while this file exists, answers with no staff arrive 9 s late
+app.MapGet("/pc/offline-unlock-data", async (HttpContext c) =>
 {
     Pc(c); // a PC token, never a staff/customer login, is required to retrieve authenticator secrets
-    return new { rate = cafe.Rate, accounts = cafe.OfflineUnlockAccounts(), serverTimeUtc = DateTime.UtcNow, maxOfflineUnlockMinutes = cafe.MaxOfflineUnlockMinutes };
+    var data = new { rate = cafe.Rate, accounts = cafe.OfflineUnlockAccounts(), serverTimeUtc = DateTime.UtcNow, maxOfflineUnlockMinutes = cafe.MaxOfflineUnlockMinutes };
+    if (slowOfflineData is not null && File.Exists(slowOfflineData) && data.accounts.Count == 0) { File.AppendAllText(slowOfflineData, "slow\n"); await Task.Delay(9000); }
+    return data;
 });
 app.MapPost("/pc/offline-sales", (HttpContext c, OfflineSaleBody b) =>
 {

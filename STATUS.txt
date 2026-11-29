@@ -612,3 +612,13 @@ OWNER DECISIONS (10 Nov 2026)
               the staff member in the decrypted cache 0 of 10; waiting for newer server data 0 of 10; a fixed 6 s pause
               0 of 10 but tied to the refresh interval (runs 46266618800-46266652832). Test change only. Found on the way:
               two refreshes can overlap and the older can save last (next item).
+29 Nov  An older offline cache refresh can no longer replace a newer one (Kushagra chose this product fix, 29 Nov). The
+              PC asks the counter for its offline unlock data on a timer and on the lock screen's checks, so two asks can
+              overlap; whichever answer came last was saved, even an older one. Seen in a test run: the new staff member
+              was saved, then a slower, older answer saved over it 7 s later (run 46285842895). Now each ask is numbered
+              and one asked earlier cannot replace one asked later. New test (the counter, started with a test-only
+              switch, answers 9 s late while it has no staff): without the fix it failed 10 of 10 on x64 and 10 of 10 on
+              ARM; with it 0 of 10 each (runs 46286229340, 46286282099). Also tried: keeping only newer counter times
+              (refused all updates for 10 of 10 runs per machine after the counter clock was moved back a day), one ask at
+              a time with skipping (passed, but new staff reached the PC in about 12 s instead of 5.5 s; runs 46287274699,
+              46287304385), and one at a time with waiting (passed; asks could pile up while the counter is slow).

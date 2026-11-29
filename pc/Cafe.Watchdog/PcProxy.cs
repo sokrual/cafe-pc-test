@@ -283,14 +283,23 @@ static class PcProxy
         }
     }
 
+    static readonly object RefreshGate = new();
+    static long _refreshesStarted, _refreshSaved;
     public static void RefreshOfflineUnlockData()
     {
+        var mine = Interlocked.Increment(ref _refreshesStarted);
         try
         {
             var client = _http ?? throw new InvalidOperationException("PC proxy is not initialized");
             using var response = client.GetAsync("/pc/offline-unlock-data").GetAwaiter().GetResult();
             response.EnsureSuccessStatusCode();
-            _offline?.UpdateFromServer(response.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+            var data = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            lock (RefreshGate) // refreshes overlap; one started earlier must not replace data from one started later
+            {
+                if (mine < _refreshSaved) return;
+                _offline?.UpdateFromServer(data);
+                _refreshSaved = mine;
+            }
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or InvalidOperationException)
         { _log("offline unlock data refresh deferred: " + e.Message); }
