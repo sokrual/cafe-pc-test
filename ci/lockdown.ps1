@@ -1144,6 +1144,9 @@ try {
     icacls.exe "C:\FakeSteam" /grant "*S-1-5-32-545:(OI)(CI)M" | Out-Null
     New-Item "C:\FakeSteam\userdata\1234567\760\remote\440\screenshots" -ItemType Directory -Force | Out-Null
     "photo" | Set-Content "C:\FakeSteam\userdata\1234567\760\remote\440\screenshots\a.jpg"; "sentry" | Set-Content "C:\FakeSteam\ssfn123456789"
+    # a customer's own folder made read-only: it may stay, but must not keep the PC blocked
+    New-Item "C:\FakeSteam\userdata\2222222" -ItemType Directory -Force | Out-Null; "mine" | Set-Content "C:\FakeSteam\userdata\2222222\keep.vdf"
+    Set-ItemProperty "C:\FakeSteam\userdata\2222222\keep.vdf" IsReadOnly $true
     $steamLink = CustomerPs "New-Item -ItemType Junction -Path 'C:\FakeSteam\userdata\7654321' -Target 'C:\CafeCanary' | Out-Null; New-Item -ItemType Junction -Path 'C:\FakeSteam\userdata\1234567\760\inner' -Target 'C:\CafeCanary' | Out-Null"
     $hard = CustomerPs "New-Item -ItemType HardLink -Path '$prof\Desktop\Game.txt' -Target 'C:\CafeCanary\keep.txt' -Force | Out-Null"   # a trap where the owner's shortcut was
     $linkMade = CustomerPs "New-Item -ItemType Junction -Path '$prof\Downloads\link' -Target 'C:\CafeCanary' | Out-Null"
@@ -1325,7 +1328,9 @@ try {
     Check "B3.F5c" "Graphics card cache kept" (Test-Path "$prof\AppData\Local\NVIDIA\DXCache\x.bin") ""
     $cfg = Get-Content "C:\FakeSteam\config\config.vdf" -Raw
     Check "B3.F6" "Steam saved logins cleared, other Steam settings kept" (-not (Test-Path "C:\FakeSteam\config\loginusers.vdf") -and $cfg -notmatch "ConnectCache" -and $cfg -match "Software") ""
-    Check "B3.F6b" "Each Steam account's folder and Steam Guard file gone; links among and inside them removed without following them" (-not (Test-Path "C:\FakeSteam\userdata\1234567") -and -not (Test-Path "C:\FakeSteam\ssfn123456789") -and -not (Test-Path "C:\FakeSteam\userdata\7654321") -and (Test-Path "C:\FakeSteam\userdata") -and (Get-Content "C:\CafeCanary\keep.txt" -Raw) -eq "must stay`r`n") "link made: exit $steamLink; left: $(@(Get-ChildItem C:\FakeSteam\userdata -Name -ErrorAction SilentlyContinue) -join ', ')"
+    $steamReport = ((Get-ChildItem "$data\logs" -Filter "watchdog-*.log" | Get-Content) -match "steam accounts=[1-9]") | Select-Object -First 1
+    Check "B3.F6b" "Each Steam account's folder and Steam Guard file gone; links among and inside them removed without following them; a folder locked by its customer stays without blocking the PC" (-not (Test-Path "C:\FakeSteam\userdata\1234567") -and -not (Test-Path "C:\FakeSteam\ssfn123456789") -and -not (Test-Path "C:\FakeSteam\userdata\7654321") -and (Test-Path "C:\FakeSteam\userdata\2222222\keep.vdf") -and $steamReport -match "steam accounts=2 \(left 1\)" -and (Get-Content "C:\CafeCanary\keep.txt" -Raw) -eq "must stay`r`n") "link made: exit $steamLink; left: $(@(Get-ChildItem C:\FakeSteam\userdata -Name -ErrorAction SilentlyContinue) -join ', '); first clean-up: $steamReport"
+    Set-ItemProperty "C:\FakeSteam\userdata\2222222\keep.vdf" IsReadOnly $false
     Check "B3.F7" "Lock screen still running after the clean-up" ([bool](Get-Process Cafe.Agent -ErrorAction SilentlyContinue)) ""
     Check "B3.F8" "A customer's folder link cannot make the clean-up delete files elsewhere" ($linkMade -eq 0 -and (Test-Path "C:\CafeCanary\keep.txt")) "link made: exit $linkMade"
     Check "B3.F8b" "A customer's hard link cannot make the clean-up write over files elsewhere" ((Get-Content "C:\CafeCanary\keep.txt" -Raw) -eq "must stay`r`n") "hard link made: exit $hard (a refusal by Windows is a pass too)"
