@@ -162,7 +162,7 @@ app.MapGet("/pc/update/file/{*path}", (HttpContext c, string path) =>
         ? Results.Stream(File.OpenRead(full), "application/octet-stream")
         : Results.NotFound();
 });
-var slowOfflineData = Arg("--test-slow-offline-data"); // tests only: while this file exists, answers with no staff arrive 9 s late
+var slowOfflineData = args.Contains("--seed-test") ? Arg("--test-slow-offline-data") : null; // tests only (a seeded test database): while this file exists, answers with no staff arrive 9 s late
 app.MapGet("/pc/offline-unlock-data", async (HttpContext c) =>
 {
     Pc(c); // a PC token, never a staff/customer login, is required to retrieve authenticator secrets
@@ -450,6 +450,9 @@ static X509Certificate2 Cert(string data)
 static void Seed(CafeCore cafe, string data, bool offlineLockTest, bool offlineSecretTest)
 {
     if (File.Exists(Path.Combine(data, "pc1.token"))) return; // already seeded
+    // test users with known PINs only ever go into an empty test database, never into a cafe's (CWE-489). The first-owner
+    // rule already stops them there, but with a crash; this says why and stops cleanly.
+    if (cafe.HasUsers()) { Console.Error.WriteLine("refused --seed-test: this database already has accounts"); Environment.Exit(2); }
     var owner = cafe.AddUser(null, Role.Owner, "Owner", "9000000001", "432100");
     var staff = cafe.AddUser(owner, Role.Staff, "Staff", "9000000002", "111111");
     var customer = cafe.AddUser(staff, Role.Customer, "Test Customer", "9000000003", "2222");

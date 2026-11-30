@@ -1040,6 +1040,39 @@ public sealed class ServerApiTests : IDisposable
     public void Dispose() => _rig.Dispose();
 
     [Fact]
+    public async Task The_test_users_switch_refuses_a_database_that_already_has_accounts()
+    {
+        var data = Directory.CreateTempSubdirectory("cafe-real-").FullName;
+        Process Start(params string[] extra)
+        {
+            var start = new ProcessStartInfo(Rig.Env("CAFE_SERVER_EXE")) { UseShellExecute = false, CreateNoWindow = true };
+            foreach (var a in new[] { "--data", data, "--port", "5545" }.Concat(extra)) start.ArgumentList.Add(a);
+            return Process.Start(start)!;
+        }
+        var first = Start();
+        try
+        {
+            using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true });
+            var made = false;
+            for (var i = 0; i < 60 && !made; i++)
+                try { made = (await http.PostAsJsonAsync("https://127.0.0.1:5545/setup/owner", new { role = 0, name = "Cafe Owner", phone = "9100000001", pin = "135790" }, TestContext.Current.CancellationToken)).IsSuccessStatusCode; }
+                catch (HttpRequestException) { Thread.Sleep(1000); }
+            Assert.True(made, "the cafe owner account was not made");
+        }
+        finally { Rig.Kill(first); }
+
+        var seeded = Start("--seed-test", "--test-slow-offline-data", Path.Combine(data, "slow"));
+        try
+        {
+            Assert.True(seeded.WaitForExit(60_000), "the server took test users into a database that has accounts");
+            Assert.Equal(2, seeded.ExitCode); // a clean refusal, not a crash
+            Assert.False(File.Exists(Path.Combine(data, "pc1.token")), "test users were added");
+        }
+        finally { Rig.Kill(seeded); }
+        Directory.Delete(data, true);
+    }
+
+    [Fact]
     public async Task A_customer_PIN_does_not_open_the_counter_pages()
     {
         Assert.Equal(400, await _rig.TryStaffLogin("9000000003", "2222"));

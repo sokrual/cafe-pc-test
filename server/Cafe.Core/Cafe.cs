@@ -430,6 +430,8 @@ public sealed partial class CafeCore : IDisposable
 
     /// INSTALL-ADMIN makes the keys for PC1..PCn before anyone has an account, so the owner never makes them by hand.
     /// Only while there is no account yet; names that exist keep their key (a PC may already use it).
+    public bool HasUsers() => Tx(() => Scalar<long>("SELECT count(*) FROM users") > 0);
+
     public List<(string Name, string Token)> AddPcsAtInstall(int count) => Tx(() =>
     {
         if (count is < 1 or > 200) throw new CafeException("The number of gaming PCs must be 1 to 200.");
