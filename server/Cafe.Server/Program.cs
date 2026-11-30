@@ -127,6 +127,21 @@ long Staff(HttpContext c)
 }
 
 app.MapGet("/pc/state", (HttpContext c) => { var pc = Pc(c); var st = cafe.StateOf(pc); cafe.PcSeen(pc); return st; });
+// game saves: a PC stores them for a visit that just ended on it and gets them back for the visit on it now
+var saves = new GameSaves(Path.Combine(data, "saves"), DbKey(data), cafe);
+app.MapPut("/pc/saves/{session:long}", async (HttpContext c, long session) =>
+{
+    var pc = Pc(c);
+    c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = (cafe.SaveLimitMb + 1) * 1024L * 1024;
+    using var body = new MemoryStream();
+    await c.Request.Body.CopyToAsync(body);
+    GameSaves.Result result;
+    try { result = saves.Put(pc, session, body.ToArray()); }
+    catch (InvalidDataException) { throw new CafeException("The saves are not a valid zip file."); }
+    Log($"{pc} game saves of visit {session}: {result}");
+    return Results.StatusCode(result switch { GameSaves.Result.Kept => 200, GameSaves.Result.OverLimit => 413, GameSaves.Result.OlderThanKept => 409, _ => 204 });
+});
+app.MapGet("/pc/saves", (HttpContext c) => saves.Get(Pc(c)) is { } zip ? Results.Bytes(zip, "application/zip") : Results.NoContent());
 // gaming PCs update themselves (FindUpdate in the watchdog): the signed file list INSTALL-ADMIN put in data\updates,
 // and those files. The counter only hands them out; each PC checks the signature and every file's SHA-256 itself.
 var updates = Path.Combine(data, "updates");
@@ -198,6 +213,12 @@ app.MapGet("/staff/pcs", (HttpContext c) => cafe.Pcs(Staff(c)));
 app.MapGet("/staff/settings/time-lock", (HttpContext c) => { Owner(c); return new { lockWhenTimeRunsOut = cafe.LockWhenTimeRunsOut }; });
 app.MapPost("/staff/settings/time-lock", (HttpContext c, TimeLockBody b) => { cafe.SetLockWhenTimeRunsOut(Owner(c), b.Enabled); return new { lockWhenTimeRunsOut = cafe.LockWhenTimeRunsOut }; });
 app.MapGet("/staff/settings/offline-unlock", (HttpContext c) => { Owner(c); return new { maxOfflineUnlockMinutes = cafe.MaxOfflineUnlockMinutes }; });
+app.MapGet("/staff/settings/saves", (HttpContext c) => { Owner(c); return new { limitMb = cafe.SaveLimitMb, keepDays = cafe.SaveKeepDays }; });
+app.MapPost("/staff/settings/saves", (HttpContext c, SaveRulesBody b) =>
+{
+    cafe.SetSaveRules(Owner(c), b.LimitMb, b.KeepDays);
+    return new { limitMb = cafe.SaveLimitMb, keepDays = cafe.SaveKeepDays };
+});
 app.MapPost("/staff/settings/offline-unlock", (HttpContext c, OfflineUnlockLimitBody b) =>
 {
     cafe.SetMaxOfflineUnlockMinutes(Owner(c), b.Minutes);
@@ -349,8 +370,13 @@ app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(async () =>
     {
         await RefreshCounterBitLocker();
         using var timer = new PeriodicTimer(TimeSpan.FromHours(3));
-        while (await timer.WaitForNextTickAsync(app.Lifetime.ApplicationStopping))
+        while (true)
+        {
+            try { if (saves.Cleanup(DateTime.UtcNow) is > 0 and var n) Log($"game saves of {n} customers deleted: no visit in {cafe.SaveKeepDays} days"); }
+            catch (Exception e) { Log($"game saves clean-up failed: {e.Message}"); }
+            if (!await timer.WaitForNextTickAsync(app.Lifetime.ApplicationStopping)) break;
             await RefreshCounterBitLocker();
+        }
     }
     catch (OperationCanceledException) { }
 }));
@@ -463,6 +489,7 @@ record OfflineUnlockPersonBody(string Phone, bool Enabled);
 record EndPersonLoginsBody(string Phone);
 record StartBody(string Pc, string Phone, string Mode, int? Minutes);
 record MinutesBody(int Minutes);
+record SaveRulesBody(int LimitMb, int KeepDays);
 record PayBody(string Method, long Amount, string? UpiLast4);
 record CashBody(long Counted);
 record RateCardBody(string Name, Rate Rate);

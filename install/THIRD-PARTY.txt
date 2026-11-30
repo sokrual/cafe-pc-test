@@ -12,13 +12,18 @@ SHIPPED INSIDE THE CAFE PROGRAMS (Cafe.Server.exe, Cafe.Counter.exe, Cafe.Watchd
 The licence texts are in the folder "licences" next to this file.
 
 .NET 10 runtime and these Microsoft packages: Microsoft.Data.Sqlite.Core, Microsoft.Extensions.Hosting.WindowsServices,
-System.Security.Cryptography.ProtectedData, System.ServiceProcess.ServiceController, System.Diagnostics.EventLog, System.Speech
+System.Security.Cryptography.ProtectedData, System.ServiceProcess.ServiceController, System.Diagnostics.EventLog, System.Speech,
+Microsoft.Extensions.DependencyInjection.Abstractions, Microsoft.Extensions.Logging.Abstractions
   Licence: MIT. Copyright (c) .NET Foundation and Contributors. See licences/DOTNET-MIT-LICENSE.txt.
   The .NET runtime's own third-party notices: licences/DOTNET-THIRD-PARTY-NOTICES.txt.
 
 Microsoft.Web.WebView2 1.0.4370.26 (in Cafe.Counter.exe: shows the counter screen in its own window)
   Licence: BSD 3-Clause style. Copyright (C) Microsoft Corporation. See licences/WEBVIEW2-LICENSE.txt and its notices,
   licences/WEBVIEW2-NOTICE.txt. Used unchanged. The WebView2 Runtime itself is part of Windows 11 and is not shipped here.
+
+Microsoft.Diagnostics.Tracing.TraceEvent 4.0.2 and Microsoft.Diagnostics.NETCore.Client (in Cafe.Watchdog.exe: Windows'
+  own tracing notes which folders a game writes, so the customer's game saves can follow them)
+  Licence: MIT. Copyright (c) Microsoft Corporation. Used unchanged; its native helper files are not shipped.
 
 SQLite3 Multiple Ciphers (packages SQLite3MC.PCLRaw.bundle, .lib and .provider 2.6.1): the encrypted database
   Licence: MIT. Copyright (c) 2023-2026 Ulrich Telle, et al.

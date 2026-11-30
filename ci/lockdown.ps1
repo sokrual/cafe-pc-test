@@ -1423,6 +1423,23 @@ try {
     Check "B3.F12" "Offline self-lock and logout survive lock-screen kill and watchdog restart; staff API confirms ended session and charged bill" ($sessionBeforeLogout -and $logoutDurable -and $logoutReplayed -and $remainingActions -eq 0) "session before $sessionBeforeLogout; self-lock queued $selfLockQueued; logout queued $logoutQueued; queue ordered $logoutDurable; server ready $serverReady; staff login $staffLogin ($staffLoginError); staff session $($finalStaffState.Session); bill charged $($finalStaffBill.Charged); pending actions $remainingActions; last HTTP $script:f12LastHttpStatus; curl error $script:f12LastCurlError"
     Stop-Process -Id $p3.Id -Force -ErrorAction SilentlyContinue
 
+    function WatchdogLog { (Get-ChildItem "$data\logs" -Filter "watchdog-*.log" -ErrorAction SilentlyContinue | Get-Content -ErrorAction SilentlyContinue) -join "`n" }
+    # ===== K. game saves: the installed PC watches for game writes (decided 30 Nov 2026) =====
+    # What this machine can run: the real single-file watchdog, as SYSTEM, starts Windows' tracing and finds a Steam
+    # library by itself. A whole visit cannot run here: the lock screen runs as the runner's admin account, which the
+    # PC's pipe does not let in, and there is no signed-in Customer to read and write saves as. The UI tests run the
+    # visit (real tracing, real counter); Phase 0 on a cafe PC runs it with the Customer.
+    $steamKey = "HKLM:\SOFTWARE\WOW6432Node\Valve\Steam"; $fakeSteam = (Get-ItemProperty $steamKey).InstallPath   # made for F
+    $library = "$env:ProgramFiles\FakeLibrary"
+    New-Item "$fakeSteam\steamapps", "$library\steamapps\common\Odyssey" -ItemType Directory -Force | Out-Null
+    "`"libraryfolders`" { `"0`" { `"path`" `"$($library -replace '\\', '\\')`" } }" | Set-Content "$fakeSteam\steamapps\libraryfolders.vdf"
+    $kFound = WaitFor 75 { (WatchdogLog) -match "game saves: now 1 game libraries" }
+    $kLog = WatchdogLog
+    $kStarts = ([regex]::Matches($kLog, "PC pipe proxy started")).Count; $kTracing = ([regex]::Matches($kLog, "game saves: watching for writes")).Count
+    $kStopped = @([regex]::Matches($kLog, "game saves: tracing stopped: [^\r\n]*") | ForEach-Object Value)
+    Check "K.S1" "The installed watchdog starts Windows' tracing of game writes at every start and finds a newly added Steam library by itself" ($kFound -and $kTracing -eq $kStarts -and $kStopped.Count -eq 0) "library found $kFound; tracing started $kTracing times in $kStarts starts; stopped: $($kStopped -join ' | ')"
+    Remove-Item $library, "$fakeSteam\steamapps" -Recurse -Force -ErrorAction SilentlyContinue
+
     # ===== G. what a customer cannot do =====
     $stop = AsCustomer "$env:WINDIR\System32\sc.exe" "stop CafeWatchdog"; $stop.WaitForExit()
     Check "B3.G1" "Customer cannot stop the watchdog" ($stop.ExitCode -ne 0 -and (Get-Service CafeWatchdog).Status -eq "Running") "sc exit $($stop.ExitCode)"
@@ -1452,7 +1469,6 @@ try {
     # ===== S5. the router gives the counter PC a new address; the gaming PC finds it by itself =====
     $argsFile = "$app\watchdog.args"; $argsBefore = Get-Content $argsFile -Raw
     $gone = "192.0.2.1"   # TEST-NET-1, nobody answers there: like the counter's old address after the router moved it
-    function WatchdogLog { (Get-ChildItem "$data\logs" -Filter "watchdog-*.log" -ErrorAction SilentlyContinue | Get-Content -ErrorAction SilentlyContinue) -join "`n" }
     Stop-Service CafeWatchdog
     Set-Content $argsFile ($argsBefore.Trim() -replace '--server\s+https://[^\s"]+', "--server https://${gone}:5443") -Encoding ascii
     Set-Content "$data\dns-server.txt" $gone -Encoding ascii   # DNS went to the counter's old address too

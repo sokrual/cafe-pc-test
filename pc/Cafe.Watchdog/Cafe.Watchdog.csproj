@@ -8,5 +8,12 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.2" />
   </ItemGroup>
+  <!-- TraceEvent's native helpers (symbol reading, trace merging) are not used for live tracing: they are not shipped -->
+  <Target Name="NoTraceEventNative" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Remove="@(None)" Condition="$([System.String]::Copy('%(None.Link)').EndsWith('msdia140.dll')) Or $([System.String]::Copy('%(None.Link)').EndsWith('KernelTraceControl.dll'))" />
+    </ItemGroup>
+  </Target>
 </Project>
