@@ -682,3 +682,11 @@ OWNER DECISIONS (10 Nov 2026)
               does not block the PC, and it exposes only that customer's own data. Lockdown B3.F6b: passes on both machines
               (run 46386866530); fails with no Steam clean-up (run 46386902425), with .NET's folder delete (run
               46381363917) and with no guard for a locked folder (run 46386910786).
+30 Nov  The counter's test-only switches are tidied (Kushagra, 30 Nov; CWE-489, debug code left active in a product).
+              Measured first: the switch that adds test users with known PINs already could not add them to a database
+              that has accounts, because only the first account may be an owner without being added by one; the server
+              then stopped with a crash (run 46373032928). Now it says why and stops cleanly (exit 2), and the switch that
+              makes answers 9 s late works only together with it, so only on a seeded test database. Only an admin can
+              change how the counter server starts, so this tidies rather than closes a hole. New UI test: a database with
+              an owner account, started with both switches: a clean refusal and no test users. It failed without the
+              change (the crash) and passed with it on both machines (runs 46373032928, 46373024826).
