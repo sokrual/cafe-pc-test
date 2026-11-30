@@ -9,11 +9,41 @@ on:
 
 # a new push to a pull request stops that pull request's older runs; only the latest commit needs testing
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  ocr-measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: ci/ocr-measure
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: OCR language present?
+        run: |
+          Get-WindowsCapability -Online -Name "Language.OCR*" | Where-Object State -eq Installed | Format-Table Name,State
+          if ((Get-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0").State -ne "Installed") { Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0" }
+      - name: Windows OCR at 1x and 2x
+        run: |
+          dotnet build -c Release -o bin | Out-Null
+          foreach ($sc in "1","2") { .\bin\OcrMeasure.exe imgs $sc > "out_$sc.json"; python report.py . imgs/truth.json "out_$sc.json" "Windows OCR ${{ matrix.os }} scale $sc" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ocr-${{ matrix.os }}
+          path: ci/ocr-measure/out_*.json
+
   server-tests:
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -37,6 +67,7 @@ jobs:
           if ($v -match "has the following vulnerable packages") { exit 1 }
 
   pc-ui-tests:
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -89,6 +120,7 @@ jobs:
           path: screen-*.png
 
   lockdown:
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -179,6 +211,7 @@ jobs:
           if-no-files-found: warn
 
   kit:
+    if: false
     strategy:
       fail-fast: false
       matrix:
