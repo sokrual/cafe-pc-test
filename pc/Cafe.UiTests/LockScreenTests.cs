@@ -353,6 +353,75 @@ public sealed class LockScreenTests : IDisposable
     }
 }
 
+// Customers' game saves follow them to the next visit (decided 30 Nov 2026). The watchdog test proxy runs as this test's
+// admin account: a temporary folder stands in for the Customer's user folder, and a temporary folder for a game library.
+[Collection("desktop")]
+public sealed class GameSaveTests
+{
+    [Fact]
+    public async Task A_game_save_comes_back_at_the_customers_next_visit_and_nothing_else_travels_with_it()
+    {
+        using var rig = new Rig();
+        var library = Directory.CreateDirectory(Path.Combine(rig.Data, "Library")).FullName;
+        var apps = Directory.CreateDirectory(Path.Combine(rig.Data, "Apps")).FullName;
+        var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        File.Copy(cmd, Path.Combine(library, "Odyssey.exe"));
+        File.Copy(cmd, Path.Combine(apps, "Browser.exe"));
+        var secret = Directory.CreateDirectory(Path.Combine(rig.Data, "NotTheCustomers")).FullName;
+        File.WriteAllText(Path.Combine(secret, "secret.txt"), "pc key");
+        var home = rig.SavesProfile;
+        var saves = Path.Combine(home, "Documents", "My Games", "Odyssey");
+        var agent = rig.StartAgent(gameFolder: library);
+        try
+        {
+            var staff = await rig.StaffToken();
+            await rig.Post("/staff/users", new { role = 2, name = "Asha", phone = "9000000004", pin = "3333" }, staff);
+            async Task<long> Play(string phone)
+            {
+                await rig.Post("/staff/sessions", new { pc = "PC1", phone, mode = "postpaid" }, staff);
+                var session = long.Parse(rig.State(staff)["session"]!.ToString()!);
+                Rig.WaitFor(() => File.Exists(rig.PcFile("saves-visit.txt")), 20, "the PC did not see the visit start");
+                return session;
+            }
+            void Run(string exe, string commands) { using var p = Process.Start(new ProcessStartInfo(exe, $"/c {commands}") { UseShellExecute = false, CreateNoWindow = true })!; p.WaitForExit(); }
+            async Task End(long session)
+            {
+                await rig.Post($"/staff/sessions/{session}/stop", new { }, staff);
+                Rig.WaitFor(() => !File.Exists(rig.PcFile("saves-visit.txt")) && !(Directory.Exists(rig.PcFile("saves-outbox")) && Directory.EnumerateFiles(rig.PcFile("saves-outbox")).Any()), 60,
+                    "the visit's saves did not reach the counter");
+                if (!Directory.Exists(home)) return;
+                foreach (var link in Directory.EnumerateDirectories(home, "*", SearchOption.AllDirectories).Where(d => new DirectoryInfo(d).LinkTarget is not null).ToList())
+                    Directory.Delete(link); // the link itself, not what it points to
+                Directory.Delete(home, true); // what the logout clean-up does to the Customer's folder
+            }
+
+            var first = await Play("9000000003");
+            Run(Path.Combine(library, "Odyssey.exe"), $"mkdir \"{saves}\" & echo chapter 7> \"{saves}\\slot1.sav\" & copy /y \"{cmd}\" \"{saves}\\evil.exe\"");
+            Run(Path.Combine(apps, "Browser.exe"), $"mkdir \"{home}\\AppData\\Local\\Browser\" & echo session-cookie> \"{home}\\AppData\\Local\\Browser\\Cookies\"");
+            Directory.CreateSymbolicLink(Path.Combine(saves, "link"), secret); // a link planted in a save folder
+            Thread.Sleep(3000); // the last tracing events arrive
+            await End(first);
+
+            var other = await Play("9000000004");
+            Thread.Sleep(5000);
+            Assert.False(File.Exists(Path.Combine(saves, "slot1.sav")), "another customer got the save");
+            await End(other);
+
+            await Play("9000000003");
+            Rig.WaitFor(() => File.Exists(Path.Combine(saves, "slot1.sav")), 30, "the save did not come back");
+            Assert.Equal("chapter 7", File.ReadAllText(Path.Combine(saves, "slot1.sav")).Trim());
+            Assert.False(File.Exists(Path.Combine(saves, "evil.exe")), "a program file travelled with the saves");
+            Assert.False(Directory.Exists(Path.Combine(saves, "link")), "a linked folder travelled with the saves");
+            Assert.False(Directory.Exists(Path.Combine(home, "AppData", "Local", "Browser")), "a non-game program's files travelled as saves");
+        }
+        finally
+        {
+            Rig.Kill(agent);
+            try { Directory.Delete(home, true); } catch (IOException) { }
+        }
+    }
+}
+
 [Collection("desktop")]
 public sealed class OfflineLockTests
 {
@@ -1120,6 +1189,8 @@ sealed class Rig : IDisposable
     public Rig(bool offlineLockTest = false) => StartServer(offlineLockTest);
     public string SlowOfflineDataFile => Path.Combine(Data, "slow-offline-data");
     public string TokenFile => Path.Combine(_pcDir, "pc.token");
+    public string PcFile(string name) => Path.Combine(_pcDir, name);
+    public readonly string SavesProfile = Path.Combine(Path.GetTempPath(), $"cafe-customer-{Guid.NewGuid():N}"); // stands in for the Customer's user folder
     public string OfflineCacheFile => Path.Combine(_pcDir, "offline-unlock.bin");
 
     // A cache refresh that began before the staff setup can write after it, without that staff member (it then says "not set
@@ -1184,13 +1255,14 @@ sealed class Rig : IDisposable
             throw;
         }
     }
-    public Process StartAgent(bool lockOnNormalDesktop = false, bool lockThreadRefused = false, bool unlockRefusedOnce = false)
+    public Process StartAgent(bool lockOnNormalDesktop = false, bool lockThreadRefused = false, bool unlockRefusedOnce = false, string? gameFolder = null)
     {
         var sid = WindowsIdentity.GetCurrent().User!.Value;
         var proxy = new ProcessStartInfo(Env("CAFE_WATCHDOG_EXE")) { UseShellExecute = false };
         foreach (var a in new[] { "--test-proxy", "--server", Url, "--token-file", Path.Combine(_pcDir, "pc.token"),
             "--pin-file", Path.Combine(_pcDir, "server.pin"), "--pipe-sid", sid,
             "--agent-path", Env("CAFE_AGENT_EXE") }) proxy.ArgumentList.Add(a);
+        if (gameFolder is not null) foreach (var a in new[] { "--test-saves-profile", SavesProfile, "--test-game-folder", gameFolder }) proxy.ArgumentList.Add(a);
         proxy.RedirectStandardError = true;
         proxy.RedirectStandardOutput = true;
         _watchdogProxy = Process.Start(proxy)!;

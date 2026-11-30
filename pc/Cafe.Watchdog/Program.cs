@@ -192,6 +192,7 @@ static class Watchdog
                                 {
                                     var testMode = File.Exists(Path.Combine(AppContext.BaseDirectory, "test-wipe-mode.flag"));
                                     Tamper.CleanupRan();
+                                    GameSaveSync.FinishVisit(); // the saves leave the Customer's folder before it is reset
                                     var report = Wipe.Run(sid, path, trusted, testMode);
                                     File.Delete(Wipe.Request); // only a completed reset releases the lock screen
                                     Log($"cleanup complete: {report}");
@@ -283,7 +284,7 @@ static class Watchdog
     }
 
     // the session someone is signed in to and using (console or remote); null at the Windows sign-in screen
-    static uint? ActiveSession()
+    internal static uint? ActiveSession()
     {
         if (!WTSEnumerateSessions(IntPtr.Zero, 0, 1, out var list, out var count)) return null;
         try

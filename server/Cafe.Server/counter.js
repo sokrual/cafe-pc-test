@@ -270,10 +270,11 @@ $("ratesBtn").onclick = () => showRates();
 
 async function showOwnerSecurity() {
   try {
-    const [settings, people, pcs] = await Promise.all([
+    const [settings, people, pcs, saves] = await Promise.all([
       api("GET", "/staff/settings/offline-unlock"),
       api("GET", "/staff/offline-unlock-people"),
-      api("GET", "/staff/pcs")
+      api("GET", "/staff/pcs"),
+      api("GET", "/staff/settings/saves")
     ]);
     panelKey = "side";
     const run = async (fn, message) => {
@@ -313,6 +314,16 @@ async function showOwnerSecurity() {
       el("button", { textContent: "Save limit", onclick: () => run(
         () => api("POST", "/staff/settings/offline-unlock", { minutes: parseInt($("offlineMax").value, 10) }),
         r => "Offline unlock limit saved: " + r.maxOfflineUnlockMinutes + " minutes.") }),
+      el("hr"),
+      el("h3", { textContent: "Saved games" }),
+      el("p", { className: "small", textContent: "Each customer's game saves are kept here on the counter PC and come back at their next visit on any PC." }),
+      el("label", { htmlFor: "saveLimit", textContent: "Most space per customer (MB)" }),
+      el("input", { id: "saveLimit", inputMode: "numeric", value: saves.limitMb }),
+      el("label", { htmlFor: "saveDays", textContent: "Delete a customer's saves after this many days without a visit" }),
+      el("input", { id: "saveDays", inputMode: "numeric", value: saves.keepDays }),
+      el("button", { textContent: "Save", onclick: () => run(
+        () => api("POST", "/staff/settings/saves", { limitMb: parseInt($("saveLimit").value, 10), keepDays: parseInt($("saveDays").value, 10) }),
+        r => "Saved games: " + r.limitMb + " MB per customer, kept " + r.keepDays + " days.") }),
       el("hr"),
       el("h3", { textContent: "People allowed to unlock offline" }),
       people.length ? el("ul", {}, ...people.map(p => el("li", {},

@@ -13,6 +13,7 @@ static class PcProxy
     const uint PipeAccessDuplex = 0x00000003, FileFlagOverlapped = 0x40000000;
     const uint PipeTypeByte = 0, PipeWait = 0, PipeRejectRemoteClients = 0x00000008;
     const int MaxRequestBytes = 65536;
+    static string? _testSavesProfile, _testGames; // UI tests: a folder standing in for the Customer's, and one for games
     static volatile HttpClient? _http;   // replaced when the counter PC is found at a new address (FindCounter)
     static bool? _setupTold;   // what the counter was last told about setup mode; nothing yet after a start
     static string _pin = "", _token = "", _bind = "";
@@ -84,6 +85,7 @@ static class PcProxy
     public static void StartTest(string[] args)
     {
         var sid = Option(args, "--pipe-sid") ?? WindowsIdentity.GetCurrent().User!.Value;
+        (_testSavesProfile, _testGames) = (Option(args, "--test-saves-profile"), Option(args, "--test-game-folder"));
         Start(Option(args, "--server") ?? throw new InvalidOperationException("test server URL missing"),
             Option(args, "--token-file") ?? throw new InvalidOperationException("test token file missing"),
             Option(args, "--pin-file") ?? throw new InvalidOperationException("test pin file missing"),
@@ -151,6 +153,7 @@ static class PcProxy
                 throw;
             }
             client = null; // ownership transferred to _http
+            GameSaveSync.Start(() => _http, NewClient, keysDirectory, _testSavesProfile is null ? clientSid : null, _testSavesProfile, _testGames, log);
             _ = Task.Run(async () =>
             {
                 var nextOfflineRefresh = DateTime.MinValue;
@@ -163,6 +166,7 @@ static class PcProxy
                         {
                             RefreshOfflineUnlockData();
                             SyncOfflineSales();
+                            GameSaveSync.SendParked();
                             nextOfflineRefresh = DateTime.UtcNow.AddSeconds(30);
                         }
                         if (_offline?.PendingSales().Count == 0) SyncQueuedActions();
@@ -597,6 +601,7 @@ static class PcProxy
                 {
                     RememberTimeLockSetting(content);
                     Tamper.CounterSays(content);
+                    GameSaveSync.CounterSays(content);
                 }
                 if (request.Method == "GET" && request.Path == "/pc/state" && DateTime.UtcNow - _lastOfflineRefresh > TimeSpan.FromSeconds(5))
                 {

@@ -1524,6 +1524,43 @@ try {
     Check "S6.4" "The build refuses to sign an update with a key that is not the one built into the watchdog" ($wrongKeyExit -ne 0 -and -not (Test-Path "$wrongKeyFolder\update.json") -and -not (Test-Path "$wrongKeyFolder\update.sig")) "sign-update exit code $wrongKeyExit; update.json written $(Test-Path "$wrongKeyFolder\update.json"); update.sig written $(Test-Path "$wrongKeyFolder\update.sig")"
     Remove-Item "$updateWork\ci-no-restart.flag" -Force -ErrorAction SilentlyContinue
 
+    # ===== G. game saves follow the customer (decided 30 Nov 2026) =====
+    # A fake Steam library under Program Files (where the Customer may run programs); the PC finds it by itself, as it
+    # finds real ones, within a minute. The "game" is a renamed PowerShell writing a save as the Customer.
+    $gCust = Get-LocalUser Customer; $gProf = (Get-CimInstance Win32_UserProfile | Where-Object SID -eq $gCust.SID.Value).LocalPath
+    $steamKey = "HKLM:\SOFTWARE\WOW6432Node\Valve\Steam"; $hadSteam = Test-Path $steamKey
+    $fakeSteam = Join-Path $env:TEMP "FakeSteam"; $library = "$env:ProgramFiles\FakeLibrary"; $odyssey = "$library\steamapps\common\Odyssey"
+    New-Item "$fakeSteam\steamapps", $odyssey -ItemType Directory -Force | Out-Null
+    "`"libraryfolders`" { `"0`" { `"path`" `"$($library -replace '\\', '\\')`" } }" | Set-Content "$fakeSteam\steamapps\libraryfolders.vdf"
+    if (-not $hadSteam) { New-Item $steamKey -Force | Out-Null; Set-ItemProperty $steamKey InstallPath $fakeSteam }
+    Copy-Item "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" "$odyssey\Odyssey.exe"
+    if (-not (Test-Path "C:\CafeCanary\keep.txt")) { New-Item "C:\CafeCanary" -ItemType Directory -Force | Out-Null; "must stay" | Set-Content "C:\CafeCanary\keep.txt" }
+    Start-Sleep -Seconds 70
+    $saveDir = "$gProf\Documents\My Games\Odyssey"
+    Pc "/pc/login" @{ phone = "9000000003"; pin = "2222" } | Out-Null
+    Start-Sleep -Seconds 5   # the lock screen sees the visit
+    $play = "New-Item '$saveDir' -ItemType Directory -Force | Out-Null; 'chapter 7' | Set-Content '$saveDir\slot1.sav'; Copy-Item C:\Windows\System32\whoami.exe '$saveDir\evil.exe'"
+    $game = AsCustomer "$odyssey\Odyssey.exe" "-NoProfile -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($play)))"
+    $game.WaitForExit()
+    $gLink = CustomerPs "New-Item -ItemType Junction -Path '$saveDir\link' -Target 'C:\CafeCanary' | Out-Null"
+    Start-Sleep -Seconds 3   # the last tracing events arrive
+    Pc "/pc/logout" @{} | Out-Null
+    $gAsked = WaitFor 15 { Test-Path "$data\wipe\request" }
+    $gReset = WaitFor 120 { -not (Test-Path "$data\wipe\request") -and -not (Test-Path "$saveDir\slot1.sav") }
+    $gKept = (WatchdogLog) -match "game saves: visit \d+: 1 save folders" -and (Get-Content "$wd\server-*.log" -Raw -ErrorAction SilentlyContinue) -match "game saves of visit \d+: Kept"
+    $gStored = @(Get-ChildItem "$env:ProgramData\Cafe\saves" -Filter *.bin -ErrorAction SilentlyContinue)
+    $gPlain = @($gStored | Where-Object { [IO.File]::ReadAllText($_.FullName) -match "chapter 7" }).Count -gt 0
+    Pc "/pc/login" @{ phone = "9000000003"; pin = "2222" } | Out-Null
+    $gBack = WaitFor 30 { Test-Path "$saveDir\slot1.sav" }
+    $gText = "$(Get-Content "$saveDir\slot1.sav" -Raw -ErrorAction SilentlyContinue)".Trim()
+    $gExtra = @("$saveDir\evil.exe", "$saveDir\link") | Where-Object { Test-Path $_ }
+    Check "G.S1" "A game's save is kept on the counter, encrypted, when the visit ends and comes back at the customer's next visit" ($gAsked -and $gReset -and $gKept -and $gStored.Count -gt 0 -and -not $gPlain -and $gBack -and $gText -eq "chapter 7") "asked $gAsked, reset $gReset, kept $gKept, stored $($gStored.Count), readable $gPlain, back $gBack, text '$gText'"
+    Check "G.S2" "No program file and no linked folder travels with the saves (taken with the Customer's rights)" ($gLink -eq 0 -and -not $gExtra -and (Test-Path "C:\CafeCanary\keep.txt")) "link made $gLink; travelled: $($gExtra -join ', ')"
+    Pc "/pc/logout" @{} | Out-Null
+    $null = WaitFor 120 { -not (Test-Path "$data\wipe\request") -and -not (Test-Path "$saveDir\slot1.sav") }
+    if (-not $hadSteam) { Remove-Item $steamKey -Recurse -Force }
+    Remove-Item $library, $fakeSteam -Recurse -Force -ErrorAction SilentlyContinue
+
     # ===== I. uninstall =====
     # This test machine is the counter PC too. INSTALL-ADMIN's update run after A.C2 opens a counter window again (ARM run
     # 45847883890: started by explorer.exe 2 s after that run ended), and it kept the GamingCafe folder in use at B3.I1.
