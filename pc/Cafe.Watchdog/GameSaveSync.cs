@@ -82,7 +82,13 @@ static class GameSaveSync
                     if (SaveFolder(w.FileName[(profile.Length + 1)..].Replace('\\', '/')) is { } folder) Written[folder] = true;
                 };
                 // new games get installed: look at the libraries again every minute
-                using var refresh = new Timer(_ => { _gameFolders = testGames is not null ? [testGames] : GameFolders(); IsGame.Clear(); }, null, 60_000, 60_000);
+                using var refresh = new Timer(_ =>
+                {
+                    List<string> now = testGames is not null ? [testGames] : GameFolders();
+                    if (now.Count != _gameFolders.Count) _log($"game saves: now {now.Count} game libraries");
+                    _gameFolders = now;
+                    IsGame.Clear();
+                }, null, 60_000, 60_000);
                 session.Source.Process();
             }
             catch (Exception e) { _log("game saves: tracing stopped: " + e.Message); }
