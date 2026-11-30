@@ -397,7 +397,7 @@ public sealed class GameSaveTests
 
             var first = await Play("9000000003");
             // not "chapter 7>": cmd reads "7>" as "send output 7 to the file", which writes an empty file
-            Run(Path.Combine(library, "Odyssey.exe"), $"mkdir \"{saves}\" & echo chapter seven> \"{saves}\\slot1.sav\" & copy /y \"{cmd}\" \"{saves}\\evil.exe\"");
+            Run(Path.Combine(library, "Odyssey.exe"), $"mkdir \"{saves}\" & echo chapter seven> \"{saves}\\slot1.sav\" & copy /y \"{cmd}\" \"{saves}\\evil.exe\" & copy /y \"{cmd}\" \"{saves}\\notes.dat\"");
             Run(Path.Combine(apps, "Browser.exe"), $"mkdir \"{home}\\AppData\\Local\\Browser\" & echo session-cookie> \"{home}\\AppData\\Local\\Browser\\Cookies\"");
             Directory.CreateSymbolicLink(Path.Combine(saves, "link"), secret); // a link planted in a save folder
             Thread.Sleep(3000); // the last tracing events arrive
@@ -412,6 +412,7 @@ public sealed class GameSaveTests
             Rig.WaitFor(() => File.Exists(Path.Combine(saves, "slot1.sav")), 30, "the save did not come back");
             Assert.Equal("chapter seven", File.ReadAllText(Path.Combine(saves, "slot1.sav")).Trim());
             Assert.False(File.Exists(Path.Combine(saves, "evil.exe")), "a program file travelled with the saves");
+            Assert.False(File.Exists(Path.Combine(saves, "notes.dat")), "a renamed program file travelled with the saves");
             Assert.False(Directory.Exists(Path.Combine(saves, "link")), "a linked folder travelled with the saves");
             Assert.False(Directory.Exists(Path.Combine(home, "AppData", "Local", "Browser")), "a non-game program's files travelled as saves");
         }
