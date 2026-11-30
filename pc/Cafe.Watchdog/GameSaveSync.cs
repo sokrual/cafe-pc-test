@@ -69,9 +69,12 @@ static class GameSaveSync
             try
             {
                 _gameFolders = testGames is not null ? [testGames] : GameFolders();
+                _log($"game saves: watching for writes by programs in {_gameFolders.Count} game libraries");
                 using var session = new TraceEventSession("CafeGameSaves");
-                session.EnableKernelProvider(KernelTraceEventParser.Keywords.Process | KernelTraceEventParser.Keywords.FileIOInit | KernelTraceEventParser.Keywords.FileIO);
-                session.Source.Kernel.ProcessStart += p => IsGame.TryRemove(p.ProcessID, out _); // an id can be reused
+                session.EnableKernelProvider(KernelTraceEventParser.Keywords.ImageLoad | KernelTraceEventParser.Keywords.FileIOInit | KernelTraceEventParser.Keywords.FileIO);
+                // a program's own .exe is loaded first: note then whether it is a game (a program may end before its writes
+                // are read here, so asking Windows about it then finds nothing; that was a game missed in the first CI run)
+                session.Source.Kernel.ImageLoad += i => { if (i.FileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) IsGame[i.ProcessID] = InGames(i.FileName); };
                 session.Source.Kernel.FileIOWrite += w =>
                 {
                     if (Profile() is not { } profile || !w.FileName.StartsWith(profile + "\\", StringComparison.OrdinalIgnoreCase)) return;
@@ -92,10 +95,12 @@ static class GameSaveSync
         try
         {
             using var p = Process.GetProcessById(pid);
-            return Native.PathOf(p) is { } exe && _gameFolders.Any(f => exe.StartsWith(f.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
+            return Native.PathOf(p) is { } exe && InGames(exe);
         }
         catch (ArgumentException) { return false; } // already ended
     }
+
+    static bool InGames(string exe) => _gameFolders.Any(f => exe.StartsWith(f.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
 
     static List<string> GameFolders()
     {
@@ -187,6 +192,7 @@ static class GameSaveSync
                     File.WriteAllBytes(Path.Combine(_outbox, $"{visit}.zip"), zip);
                     _log($"game saves: visit {visit}: {folders.Count} save folders, {zip.Length / 1024} KB");
                 }
+                else _log($"game saves: visit {visit}: no game wrote a save");
                 Written.Clear();
             }
             catch (Exception e) { _log($"game saves: visit {visit}: could not collect saves: {e.Message}"); }
