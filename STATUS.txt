@@ -657,3 +657,17 @@ OWNER DECISIONS (10 Nov 2026)
               saves in memory while it merges them; a power cut during a visit loses that visit's saves; a game started
               before the saves are back may start without them. Found on the way (separate item): the logout clean-up
               clears Steam's saved logins but not Steam\userdata (screenshots, settings, local copies of cloud saves).
+30 Nov  Review of the earlier decisions on rare test failures, with web research and new runs (Kushagra agreed the
+              outcome, 30 Nov). GitHub's ARM test machine now gets WSL installed at the start of each job (test machines
+              only): Microsoft's signed installer, version 3.0.3, its signature checked first. GitHub's own helper there
+              keeps running WSL, and with no WSL installed that opens an update prompt in a window that comes in front of
+              the tests (GitHub's issue actions/runner-images#14264, open, no workaround). 10 ARM UI runs each: without
+              WSL 94 prompts, in front 49 times; with WSL 10 prompts (each opened before the install and closed by it), in
+              front 0 times; UI 34/34 in all 20; lockdown and kit on ARM pass with WSL; about 22-32 s more per ARM job
+              (runs 46372626989, 46372633457). Kept as they are: the UI search retry, the "2 reports" allowance (0 search
+              timeouts and 0 pauses in those 20 runs either way, so the prompts are not proven to be their cause), the
+              WebView2 retry, the start-failure facts (seen once more, 29 Nov, run 46298918401: the always-on-top test
+              window, made by PowerShell compiling it at that moment, did not appear in 30 s; likely Windows Defender
+              checking the new program, not tested), and the count of every lock screen end. The wrong-offline-code item
+              is closed: its new message showed the cause in 3 later failures, "Offline staff unlock is not set up on this
+              PC", the offline cache timing problem fixed on 29 Nov; the pipe-loss guess in the 28 Nov entry was wrong.

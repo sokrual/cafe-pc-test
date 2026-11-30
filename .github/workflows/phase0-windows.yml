@@ -45,6 +45,23 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # GitHub's ARM test machine has no WSL, and its own helper keeps running WSL, which opens an update prompt in a
+      # window that comes in front of the tests (94 prompts in 10 runs, in front 49 times; 0 in front with WSL installed,
+      # runs 46372626989, 46372633457). A cafe PC never runs that helper. Microsoft's signed installer, pinned version.
+      - name: Install WSL on GitHub's ARM test machine, so its helper stops opening WSL update prompts (test machine only)
+        if: runner.arch == 'ARM64'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 3.0.3 -R microsoft/WSL -p "*arm64.msi" -D "$env:RUNNER_TEMP\wsl"
+          $msi = Get-ChildItem "$env:RUNNER_TEMP\wsl\*.msi" | Select-Object -First 1
+          $sig = Get-AuthenticodeSignature $msi.FullName
+          if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "WSL installer signature: $($sig.Status) $($sig.SignerCertificate.Subject)" }
+          $p = Start-Process msiexec.exe -ArgumentList "/i", "`"$($msi.FullName)`"", "/qn", "/norestart" -Wait -PassThru
+          if ($p.ExitCode -notin 0, 3010) { throw "WSL install exit code $($p.ExitCode)" }
+          # a prompt opened before the install: close it
+          Get-CimInstance Win32_Process -Filter "Name='wsl.exe'" | Where-Object CommandLine -match "--update" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
@@ -80,6 +97,23 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+      # GitHub's ARM test machine has no WSL, and its own helper keeps running WSL, which opens an update prompt in a
+      # window that comes in front of the tests (94 prompts in 10 runs, in front 49 times; 0 in front with WSL installed,
+      # runs 46372626989, 46372633457). A cafe PC never runs that helper. Microsoft's signed installer, pinned version.
+      - name: Install WSL on GitHub's ARM test machine, so its helper stops opening WSL update prompts (test machine only)
+        if: runner.arch == 'ARM64'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 3.0.3 -R microsoft/WSL -p "*arm64.msi" -D "$env:RUNNER_TEMP\wsl"
+          $msi = Get-ChildItem "$env:RUNNER_TEMP\wsl\*.msi" | Select-Object -First 1
+          $sig = Get-AuthenticodeSignature $msi.FullName
+          if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "WSL installer signature: $($sig.Status) $($sig.SignerCertificate.Subject)" }
+          $p = Start-Process msiexec.exe -ArgumentList "/i", "`"$($msi.FullName)`"", "/qn", "/norestart" -Wait -PassThru
+          if ($p.ExitCode -notin 0, 3010) { throw "WSL install exit code $($p.ExitCode)" }
+          # a prompt opened before the install: close it
+          Get-CimInstance Win32_Process -Filter "Name='wsl.exe'" | Where-Object CommandLine -match "--update" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
@@ -153,6 +187,23 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      # GitHub's ARM test machine has no WSL, and its own helper keeps running WSL, which opens an update prompt in a
+      # window that comes in front of the tests (94 prompts in 10 runs, in front 49 times; 0 in front with WSL installed,
+      # runs 46372626989, 46372633457). A cafe PC never runs that helper. Microsoft's signed installer, pinned version.
+      - name: Install WSL on GitHub's ARM test machine, so its helper stops opening WSL update prompts (test machine only)
+        if: runner.arch == 'ARM64'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 3.0.3 -R microsoft/WSL -p "*arm64.msi" -D "$env:RUNNER_TEMP\wsl"
+          $msi = Get-ChildItem "$env:RUNNER_TEMP\wsl\*.msi" | Select-Object -First 1
+          $sig = Get-AuthenticodeSignature $msi.FullName
+          if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "WSL installer signature: $($sig.Status) $($sig.SignerCertificate.Subject)" }
+          $p = Start-Process msiexec.exe -ArgumentList "/i", "`"$($msi.FullName)`"", "/qn", "/norestart" -Wait -PassThru
+          if ($p.ExitCode -notin 0, 3010) { throw "WSL install exit code $($p.ExitCode)" }
+          # a prompt opened before the install: close it
+          Get-CimInstance Win32_Process -Filter "Name='wsl.exe'" | Where-Object CommandLine -match "--update" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
       - uses: actions/setup-dotnet@v4
         with:
