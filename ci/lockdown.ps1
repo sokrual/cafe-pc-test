@@ -1538,7 +1538,11 @@ try {
     Start-Sleep -Seconds 70
     $saveDir = "$gProf\Documents\My Games\Odyssey"
     Pc "/pc/login" @{ phone = "9000000003"; pin = "2222" } | Out-Null
-    Start-Sleep -Seconds 5   # the lock screen sees the visit
+    $gVisit = WaitFor 20 { Test-Path "$data\keys\saves-visit.txt" }   # the PC saw the visit start (the lock screen asks every 2 s)
+    if (-not $gVisit) {
+        Write-Host "G: the PC did not note the visit. Lock screens: $(@(Get-CimInstance Win32_Process -Filter "Name='Cafe.Agent.exe'" | ForEach-Object { "$($_.ProcessId) from $($_.CreationDate)" }) -join '; ')"
+        Get-ChildItem "$data\logs" -Filter "*.log" | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 12 }
+    }
     $play = "New-Item '$saveDir' -ItemType Directory -Force | Out-Null; 'chapter 7' | Set-Content '$saveDir\slot1.sav'; Copy-Item C:\Windows\System32\whoami.exe '$saveDir\evil.exe'"
     $game = AsCustomer "$odyssey\Odyssey.exe" "-NoProfile -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($play)))"
     $game.WaitForExit()
@@ -1547,14 +1551,14 @@ try {
     Pc "/pc/logout" @{} | Out-Null
     $gAsked = WaitFor 15 { Test-Path "$data\wipe\request" }
     $gReset = WaitFor 120 { -not (Test-Path "$data\wipe\request") -and -not (Test-Path "$saveDir\slot1.sav") }
-    $gKept = (WatchdogLog) -match "game saves: visit \d+: 1 save folders" -and (Get-Content "$wd\server-*.log" -Raw -ErrorAction SilentlyContinue) -match "game saves of visit \d+: Kept"
-    $gStored = @(Get-ChildItem "$env:ProgramData\Cafe\saves" -Filter *.bin -ErrorAction SilentlyContinue)
+    $gKept = (WatchdogLog) -match "game saves: visit \d+: 1 save folders" -and (Get-Content "$tdata\logs\server-*.log" -Raw -ErrorAction SilentlyContinue) -match "game saves of visit \d+: Kept"
+    $gStored = @(Get-ChildItem "$tdata\saves" -Filter *.bin -ErrorAction SilentlyContinue)
     $gPlain = @($gStored | Where-Object { [IO.File]::ReadAllText($_.FullName) -match "chapter 7" }).Count -gt 0
     Pc "/pc/login" @{ phone = "9000000003"; pin = "2222" } | Out-Null
     $gBack = WaitFor 30 { Test-Path "$saveDir\slot1.sav" }
     $gText = "$(Get-Content "$saveDir\slot1.sav" -Raw -ErrorAction SilentlyContinue)".Trim()
     $gExtra = @("$saveDir\evil.exe", "$saveDir\link") | Where-Object { Test-Path $_ }
-    Check "G.S1" "A game's save is kept on the counter, encrypted, when the visit ends and comes back at the customer's next visit" ($gAsked -and $gReset -and $gKept -and $gStored.Count -gt 0 -and -not $gPlain -and $gBack -and $gText -eq "chapter 7") "asked $gAsked, reset $gReset, kept $gKept, stored $($gStored.Count), readable $gPlain, back $gBack, text '$gText'"
+    Check "G.S1" "A game's save is kept on the counter, encrypted, when the visit ends and comes back at the customer's next visit" ($gVisit -and $gAsked -and $gReset -and $gKept -and $gStored.Count -gt 0 -and -not $gPlain -and $gBack -and $gText -eq "chapter 7") "visit seen $gVisit, asked $gAsked, reset $gReset, kept $gKept, stored $($gStored.Count), readable $gPlain, back $gBack, text '$gText'"
     Check "G.S2" "No program file and no linked folder travels with the saves (taken with the Customer's rights)" ($gLink -eq 0 -and -not $gExtra -and (Test-Path "C:\CafeCanary\keep.txt")) "link made $gLink; travelled: $($gExtra -join ', ')"
     Pc "/pc/logout" @{} | Out-Null
     $null = WaitFor 120 { -not (Test-Path "$data\wipe\request") -and -not (Test-Path "$saveDir\slot1.sav") }
