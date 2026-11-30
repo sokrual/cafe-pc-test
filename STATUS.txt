@@ -690,3 +690,13 @@ OWNER DECISIONS (10 Nov 2026)
               change how the counter server starts, so this tidies rather than closes a hole. New UI test: a database with
               an owner account, started with both switches: a clean refusal and no test users. It failed without the
               change (the crash) and passed with it on both machines (runs 46373032928, 46373024826).
+30 Nov  B4.1, customer register settings (B4 spec, decisions of 12 Nov). Owner > Customer register: the owner picks the
+              cafe's region and it fills in what sign-up asks for (each item Required, Optional or Off), who must come with
+              a minor, how long the register, login records and website history are kept, and the monthly report. The
+              owner can change each one. Going below the region's legal minimum is refused until the owner presses "Save
+              anyway: the cafe accepts this legal risk"; each rule given up is written to the audit log by name. Setup
+              shows "Check your local rules. The cafe is responsible for following them." Regions ready: India (central
+              rules; Rajasthan, which also needs the webcam photo; Karnataka, Gujarat, Maharashtra) and General. The
+              spec's other regions are listed as not available yet: their defaults are still unchecked. The settings take
+              effect as the sign-up parts follow (B4.2 to B4.6). Rules re-read 30 Nov: India's 2011 cafe rules unchanged;
+              the DPDP parent-consent rule still starts 13 May 2027.
