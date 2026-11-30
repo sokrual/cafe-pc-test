@@ -700,3 +700,10 @@ OWNER DECISIONS (10 Nov 2026)
               spec's other regions are listed as not available yet: their defaults are still unchecked. The settings take
               effect as the sign-up parts follow (B4.2 to B4.6). Rules re-read 30 Nov: India's 2011 cafe rules unchanged;
               the DPDP parent-consent rule still starts 13 May 2027.
+30 Nov  B4.2, sign-up form. Staff adding a customer now fill in what the owner's register settings ask for: address, date
+              of birth, gender, and the photo ID shown with its number. Required items must be filled in; items the register
+              does not ask for are refused, so nothing extra is kept. The photo IDs are those India's 2011 rules list.
+              Aadhaar is taken only masked (Kushagra, 30 Nov: UIDAI says keeping Aadhaar copies goes against the Aadhaar
+              Act) and its number is never typed or kept; a typed Aadhaar number is refused. The details are kept in the
+              encrypted database; customers cannot read them. Every new customer goes through the register, also through
+              the counter's API.

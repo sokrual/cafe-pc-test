@@ -118,6 +118,9 @@ public sealed partial class CafeCore : IDisposable
             INSERT OR IGNORE INTO settings(name, value) VALUES('save_keep_days', '180');
             -- whose game saves the counter keeps (the files are in data\saves) and the end of the visit they came from
             CREATE TABLE IF NOT EXISTS saves(user_id INTEGER PRIMARY KEY REFERENCES users, ended TEXT NOT NULL);
+            -- the customer register (B4): only what the register settings ask for; Aadhaar is recorded as seen, never its number
+            CREATE TABLE IF NOT EXISTS customers(user_id INTEGER PRIMARY KEY REFERENCES users, address TEXT, birth_date TEXT,
+                gender TEXT, id_type TEXT, id_number TEXT, made TEXT NOT NULL, made_by INTEGER NOT NULL);
             CREATE TRIGGER IF NOT EXISTS ledger_no_update BEFORE UPDATE ON ledger BEGIN SELECT RAISE(ABORT, 'ledger is append-only'); END;
             CREATE TRIGGER IF NOT EXISTS ledger_no_delete BEFORE DELETE ON ledger BEGIN SELECT RAISE(ABORT, 'ledger is append-only'); END;
             CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;

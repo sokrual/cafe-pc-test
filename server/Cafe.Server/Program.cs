@@ -207,7 +207,16 @@ app.MapPost("/setup/owner", (HttpContext c, UserBody b) =>
     return Results.Ok(new { id });
 }).RequireRateLimiting("login");
 app.MapPost("/staff/logout", (HttpContext c) => { staffTokens.End(TokenOf(c)); return Results.Ok(); });
-app.MapPost("/staff/users", (HttpContext c, UserBody b) => new { id = cafe.AddUser(Staff(c), b.Role, b.Name, b.Phone, b.Pin) });
+// customers go through the register (B4); owner and staff accounts do not
+app.MapPost("/staff/users", (HttpContext c, UserBody b) => new { id = b.Role == Role.Customer
+    ? cafe.AddCustomer(Staff(c), b.Name, b.Phone, b.Pin, b.Details ?? new())
+    : cafe.AddUser(Staff(c), b.Role, b.Name, b.Phone, b.Pin) });
+app.MapGet("/staff/register-form", (HttpContext c) =>
+{
+    Staff(c);
+    var r = cafe.Register;
+    return new { r.Address, r.BirthDate, r.Gender, r.IdShown, idTypes = CafeCore.IdTypes, genders = CafeCore.Genders };
+});
 app.MapPost("/staff/users/pin", (HttpContext c, LoginBody b) => { cafe.ResetPin(Staff(c), b.Phone, b.Pin); return Results.Ok(); });
 app.MapGet("/staff/pcs", (HttpContext c) => cafe.Pcs(Staff(c)));
 app.MapGet("/staff/settings/time-lock", (HttpContext c) => { Owner(c); return new { lockWhenTimeRunsOut = cafe.LockWhenTimeRunsOut }; });
@@ -485,7 +494,7 @@ static void Seed(CafeCore cafe, string data, bool offlineLockTest, bool offlineS
 }
 
 record LoginBody(string Phone, string Pin, string? Code = null);
-record UserBody(Role Role, string Name, string Phone, string Pin);
+record UserBody(Role Role, string Name, string Phone, string Pin, CustomerDetails? Details = null);
 record TwoStepBody(string Secret, string Code);
 record PhoneBody(string Phone);
 record StaffTwoStepBody(string Phone, string Secret, string Code);
