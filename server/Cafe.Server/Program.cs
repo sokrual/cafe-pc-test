@@ -219,6 +219,16 @@ app.MapPost("/staff/settings/saves", (HttpContext c, SaveRulesBody b) =>
     cafe.SetSaveRules(Owner(c), b.LimitMb, b.KeepDays);
     return new { limitMb = cafe.SaveLimitMb, keepDays = cafe.SaveKeepDays };
 });
+object RegisterView(RegisterRules rules) => new
+{
+    notice = CafeCore.RegisterNotice,
+    regions = CafeCore.RegisterRegions.Select(r => new { code = r.Code, name = r.Name, available = r.Available }),
+    rules,
+    belowMinimum = CafeCore.BelowMinimum(rules),
+};
+app.MapGet("/staff/settings/register", (HttpContext c) => { Owner(c); return RegisterView(cafe.Register); });
+app.MapPost("/staff/settings/register/region", (HttpContext c, RegionBody b) => RegisterView(cafe.SetRegisterRegion(Owner(c), b.Region)));
+app.MapPost("/staff/settings/register", (HttpContext c, RegisterBody b) => RegisterView(cafe.SetRegister(Owner(c), b.Rules, b.AcceptRisk)));
 app.MapPost("/staff/settings/offline-unlock", (HttpContext c, OfflineUnlockLimitBody b) =>
 {
     cafe.SetMaxOfflineUnlockMinutes(Owner(c), b.Minutes);
@@ -492,6 +502,8 @@ record OfflineUnlockPersonBody(string Phone, bool Enabled);
 record EndPersonLoginsBody(string Phone);
 record StartBody(string Pc, string Phone, string Mode, int? Minutes);
 record MinutesBody(int Minutes);
+record RegionBody(string Region);
+record RegisterBody(RegisterRules Rules, bool AcceptRisk);
 record SaveRulesBody(int LimitMb, int KeepDays);
 record PayBody(string Method, long Amount, string? UpiLast4);
 record CashBody(long Counted);

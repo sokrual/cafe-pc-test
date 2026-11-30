@@ -379,6 +379,71 @@ async function showOwnerSecurity() {
 }
 $("ownerSecurityBtn").onclick = () => showOwnerSecurity();
 
+// Customer register (B4): the region fills in the defaults; the owner can change each one.
+const REGISTER_LEVELS = [["phone", "Phone number"], ["address", "Address"], ["birthDate", "Date of birth"], ["gender", "Gender"],
+  ["idShown", "Photo ID shown: type and number"], ["idCopy", "Copy of the photo ID (webcam)"], ["photo", "Customer webcam photo"],
+  ["signature", "Signed ID record"]];
+const REGISTER_SWITCHES = [["idEveryVisit", "Show the ID again on every visit"], ["companion", "Record anyone who comes with the customer"],
+  ["minorNeedsAdult", "A minor without a photo ID needs an adult with one"], ["parentConsent", "Parent consent for under-18s, once at first sign-up"],
+  ["minorCabinsWithGuardian", "Minors in cabins only with a parent or guardian"], ["logIdViews", "Log every opening of an ID copy or photo"],
+  ["monthlyReport", "Monthly report"]];
+async function showRegister() {
+  try {
+    const view = await api("GET", "/staff/settings/register");
+    panelKey = "side";
+    const r = view.rules;
+    const level = (id, value, choices) => el("select", { id: "reg_" + id },
+      ...choices.map(([v, t]) => el("option", { value: v, textContent: t, selected: value === v })));
+    const levels = [["R", "Required"], ["O", "Optional"], ["-", "Off"]];
+    const read = () => ({ ...r,
+      ...Object.fromEntries(REGISTER_LEVELS.map(([k]) => [k, $("reg_" + k).value])),
+      walkInIdentity: $("reg_walkInIdentity").value,
+      ...Object.fromEntries(REGISTER_SWITCHES.map(([k]) => [k, $("reg_" + k).checked])),
+      minimumAge: parseInt($("reg_minimumAge").value, 10) || 0,
+      registerMonths: parseInt($("reg_registerMonths").value, 10), connectionMonths: parseInt($("reg_connectionMonths").value, 10),
+      websiteMonths: parseInt($("reg_websiteMonths").value, 10) });
+    const save = async acceptRisk => {
+      try { await api("POST", "/staff/settings/register", { rules: read(), acceptRisk }); say("Register settings saved."); await showRegister(); }
+      catch (e) {
+        say(e.message, false);
+        if (!acceptRisk && /legal minimum/.test(e.message))
+          $("reg_risk").replaceChildren(el("p", { className: "security-warning", role: "alert", textContent: e.message }),
+            el("button", { className: "danger", textContent: "Save anyway: the cafe accepts this legal risk", onclick: () => save(true) }));
+      }
+    };
+    $("panel").replaceChildren(
+      el("h2", { textContent: "Customer register" }),
+      el("p", { className: "small", textContent: view.notice }),
+      el("label", { htmlFor: "reg_region", textContent: "Region" }),
+      el("select", { id: "reg_region" }, el("option", { value: "", textContent: "Choose your region", selected: !r.region }),
+        ...view.regions.map(x => el("option", { value: x.code, disabled: !x.available, selected: x.code === r.region,
+          textContent: x.name + (x.available ? "" : " (not available yet)") }))),
+      el("button", { textContent: "Use this region's defaults", onclick: async () => {
+        try { await api("POST", "/staff/settings/register/region", { region: $("reg_region").value }); say("Region defaults filled in."); await showRegister(); }
+        catch (e) { say(e.message, false); } } }),
+      el("hr"),
+      ...REGISTER_LEVELS.flatMap(([k, t]) => [el("label", { htmlFor: "reg_" + k, textContent: t }), level(k, r[k], levels)]),
+      el("label", { htmlFor: "reg_walkInIdentity", textContent: "Walk-in identity pop-up" }),
+      level("walkInIdentity", r.walkInIdentity, levels.slice(0, 2)),
+      ...REGISTER_SWITCHES.map(([k, t]) => el("label", {}, el("input", { type: "checkbox", id: "reg_" + k, checked: r[k] }), " " + t)),
+      el("label", { htmlFor: "reg_minimumAge", textContent: "Minimum age to play (0 for none)" }),
+      el("input", { id: "reg_minimumAge", inputMode: "numeric", value: r.minimumAge }),
+      el("label", { htmlFor: "reg_registerMonths", textContent: "Keep the register, photos and ID copies (months)" }),
+      el("input", { id: "reg_registerMonths", inputMode: "numeric", value: r.registerMonths }),
+      el("label", { htmlFor: "reg_connectionMonths", textContent: "Keep login and logout records (months)" }),
+      el("input", { id: "reg_connectionMonths", inputMode: "numeric", value: r.connectionMonths }),
+      el("label", { htmlFor: "reg_websiteMonths", textContent: "Keep website history (months, 0 for off)" }),
+      el("input", { id: "reg_websiteMonths", inputMode: "numeric", value: r.websiteMonths }),
+      view.belowMinimum.length ? el("p", { className: "security-warning", role: "alert",
+        textContent: "Below the legal minimum, a risk the cafe accepted: " + view.belowMinimum.join("; ") + "." }) : null,
+      el("div", { id: "reg_risk" }),
+      el("div", { className: "row" },
+        el("button", { textContent: "Save", onclick: () => save(false) }),
+        el("button", { className: "quiet", textContent: "Close", onclick: () => { panelKey = ""; refresh(true); } })));
+  } catch (e) { say(e.message, false); }
+}
+$("registerBtn").onclick = () => showRegister();
+
 // Memberships: the owner sets the plans, staff sell them at the counter. One membership at a time per customer.
 async function showMembers(pick) {
   try {

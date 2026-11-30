@@ -1073,6 +1073,40 @@ public sealed class ServerApiTests : IDisposable
     }
 
     [Fact]
+    public async Task The_counter_sets_the_customer_register_by_region_and_asks_before_going_below_the_legal_minimum()
+    {
+        var owner = await _rig.OwnerToken();
+        var staff = await _rig.StaffToken();
+        var ct = TestContext.Current.CancellationToken;
+        async Task<(int Status, System.Text.Json.JsonElement Body)> Send(HttpMethod method, string path, string token, object? body = null)
+        {
+            using var m = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) };
+            m.Headers.Authorization = new("Bearer", token);
+            using var r = await _rig.Http.SendAsync(m, ct);
+            var text = await r.Content.ReadAsStringAsync(ct);
+            return ((int)r.StatusCode, text.Length > 0 && text[0] is '{' ? System.Text.Json.JsonDocument.Parse(text).RootElement.Clone() : default);
+        }
+
+        Assert.Equal(400, (await Send(HttpMethod.Get, "/staff/settings/register", staff)).Status);
+        var (status, view) = await Send(HttpMethod.Post, "/staff/settings/register/region", owner, new { region = "IN" });
+        Assert.Equal(200, status);
+        var rules = view.GetProperty("rules");
+        Assert.Equal("R", rules.GetProperty("idCopy").GetString());
+        Assert.Contains("Check your local rules", view.GetProperty("notice").GetString());
+        Assert.Contains(view.GetProperty("regions").EnumerateArray(), r => r.GetProperty("code").GetString() == "China" && !r.GetProperty("available").GetBoolean());
+
+        var lower = System.Text.Json.Nodes.JsonNode.Parse(rules.GetRawText())!;
+        lower["idCopy"] = "-";
+        var (refused, error) = await Send(HttpMethod.Post, "/staff/settings/register", owner, new { rules = lower, acceptRisk = false });
+        Assert.Equal(400, refused);
+        Assert.Contains("legal minimum", error.GetProperty("error").GetString()); // the counter page shows its "Save anyway" button on this
+        var (accepted, saved) = await Send(HttpMethod.Post, "/staff/settings/register", owner, new { rules = lower, acceptRisk = true });
+        Assert.Equal(200, accepted);
+        Assert.Equal("-", saved.GetProperty("rules").GetProperty("idCopy").GetString());
+        Assert.Contains("rule 4(2)", saved.GetProperty("belowMinimum")[0].GetString());
+    }
+
+    [Fact]
     public async Task A_customer_PIN_does_not_open_the_counter_pages()
     {
         Assert.Equal(400, await _rig.TryStaffLogin("9000000003", "2222"));
