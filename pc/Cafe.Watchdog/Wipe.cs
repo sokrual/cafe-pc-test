@@ -196,6 +196,8 @@ static class Wipe
 
         // These settings live outside the profile. Clear customer login material and tasks before the next sign-in.
         var steamCleaned = false;
+        var steamAccounts = 0;
+        var steamLeft = 0;
         if (Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Valve\Steam")?.GetValue("InstallPath") is string steam)
         {
             var cfg = Path.Combine(steam, "config");
@@ -208,6 +210,20 @@ static class Wipe
                 if (cleaned != text) File.WriteAllText(main, cleaned);
                 steamCleaned = true;
             }
+            // each Steam account's own folder (screenshots, friends and settings, copies of cloud saves) and Steam Guard
+            // files: one Windows account serves every customer, so the next one could read them. A link is removed, not
+            // followed. Not Directory.Delete(recursive): it fails on a link inside a folder (dotnet/runtime#124830), which
+            // would keep this PC blocked. What a customer locked against this clean-up (read-only, its permissions) stays
+            // and is counted: that exposes only their own data, and the PC is not blocked for the next customer.
+            var users = Path.Combine(steam, "userdata");
+            if (Directory.Exists(users) && new DirectoryInfo(users).LinkTarget is not null) Directory.Delete(users); // the link only
+            else if (Directory.Exists(users))
+                foreach (var account in Directory.GetDirectories(users))
+                    try { RemoveEntryNoFollow(account); steamAccounts++; }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { steamLeft++; }
+            if (Directory.Exists(steam) && new DirectoryInfo(steam).LinkTarget is null)
+                foreach (var sentry in Directory.GetFiles(steam, "ssfn*"))
+                    try { File.Delete(sentry); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { steamLeft++; }
         }
 
         var tasks = Path.Combine(Environment.SystemDirectory, "Tasks");
@@ -246,7 +262,7 @@ static class Wipe
             throw;
         }
         DeleteOldProfile(backup, clean);
-        report += $"; profile=reset; links={links}; robocopy={stagedExit}; hive=restored; steam={(steamCleaned ? 1 : 0)}; tasks={removed}";
+        report += $"; profile=reset; links={links}; robocopy={stagedExit}; hive=restored; steam={(steamCleaned ? 1 : 0)}; steam accounts={steamAccounts} (left {steamLeft}); tasks={removed}";
         return report;
     }
 

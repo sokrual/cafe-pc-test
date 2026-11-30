@@ -671,3 +671,14 @@ OWNER DECISIONS (10 Nov 2026)
               checking the new program, not tested), and the count of every lock screen end. The wrong-offline-code item
               is closed: its new message showed the cause in 3 later failures, "Offline staff unlock is not set up on this
               PC", the offline cache timing problem fixed on 29 Nov; the pipe-loss guess in the 28 Nov entry was wrong.
+30 Nov  The logout clean-up clears each Steam account's folder (Steam\userdata\<account>) and Steam's old Steam Guard files
+              (ssfn) (Kushagra chose this over leaving them or clearing caches only, 30 Nov). Every customer uses the same
+              Windows account, so the next one could open earlier customers' screenshots, settings, friends lists and local
+              copies of cloud saves, and see which Steam accounts played there. Settings Steam keeps in its cloud come back
+              at the next sign-in; settings and screenshots kept only on the PC are lost at logout. A link a customer
+              leaves among or inside the folders is removed, never followed. .NET's own folder delete is not used: with a
+              link inside a folder it fails (dotnet/runtime#124830), which kept the PC blocked in a test run. A folder or
+              file a customer locks against the clean-up (read-only, its permissions) stays and is counted in the log; it
+              does not block the PC, and it exposes only that customer's own data. Lockdown B3.F6b: passes on both machines
+              (run 46386866530); fails with no Steam clean-up (run 46386902425), with .NET's folder delete (run
+              46381363917) and with no guard for a locked folder (run 46386910786).
