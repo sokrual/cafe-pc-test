@@ -633,3 +633,27 @@ OWNER DECISIONS (10 Nov 2026)
               11 (runs 46298855803-46298974918). The log file is encrypted like the database (new test). Known limit: a
               rare slow disk write still holds up every request while it lasts (one 3.2 s save seen once). The database
               key cannot be changed while in this mode; nothing changes it today.
+30 Nov  Customers' game saves follow them to their next visit on any PC (Kushagra chose this, 30 Nov: saves kept on the
+              counter, encrypted, found by themselves, kept 180 days after the last visit, 200 MB each, both changeable by
+              the owner under Owner > Security > Saved games). While a customer plays, Windows' own tracing (ETW, through
+              Microsoft's TraceEvent, MIT) notes the folders in the Customer's user folder written by a program started from
+              a game library (Steam, Epic, GOG, Ubisoft, Riot). At the visit's end those folders go to the counter; at the
+              customer's next visit on any PC they come back. The counter keeps one file per customer (AES-GCM, its own key
+              from the database key, tied to that customer), takes saves only for a visit that ended on that PC, never
+              lets an older visit replace a newer one, and deletes a customer's saves after the keep period. The PC reads
+              and writes the user folder with the Customer's own rights, skips links, caches and logs, and leaves out
+              program files (by name and by content) both when it collects and when it puts back. Other cafe software does
+              the same with owner-listed save folders (iCafeCloud, SENET); the public save-folder lists (Ludusavi, from
+              PCGamingWiki) are non-commercial only, so not used.
+              Tests: server 7 new (GameSaveTests.cs); UI test, real tracing and real counter: one customer's save comes back,
+              another customer gets nothing, no program file, renamed program, link or non-game program's files travel
+              (passed x64 and ARM). Without the feature, without the link skip and without the game-only rule it failed on
+              both machines; without either program-file filter it still passed (the other one stopped it); without both it
+              failed (runs 46353311907-46355989858). Lockdown K.S1: the installed watchdog starts tracing at every start
+              and finds a new Steam library by itself; it failed with the Steam lookup removed (run 46355889830). Full run
+              46355880228: all 8 jobs pass. A whole visit cannot run in lockdown: the lock screen there runs as the runner's
+              admin account, which the PC's pipe refuses, and no Customer is signed in. Phase 0 on a cafe PC runs it.
+              Known limits: the PC sends at most 200 MB even if the owner allows more; the counter holds one customer's
+              saves in memory while it merges them; a power cut during a visit loses that visit's saves; a game started
+              before the saves are back may start without them. Found on the way (separate item): the logout clean-up
+              clears Steam's saved logins but not Steam\userdata (screenshots, settings, local copies of cloud saves).
