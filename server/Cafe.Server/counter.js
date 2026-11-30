@@ -84,6 +84,29 @@ function minutesPick(id) {
   const block = rate?.blockMin ?? 30;
   return el("select", { id }, ...[1, 2, 3, 4, 5, 6].map(n => n * block).map(m => el("option", { value: m, textContent: span(m) })));
 }
+// what sign-up asks for (the owner's customer register settings); loaded at sign-in and after the owner changes them
+let registerForm = null;
+async function loadRegisterForm() { try { registerForm = await api("GET", "/staff/register-form"); } catch { } }
+function customerFields() {
+  const f = registerForm;
+  if (!f) return [];
+  const label = (text, level) => text + (level === "R" ? "" : " (optional)");
+  const out = [];
+  if (f.address !== "-") out.push(el("label", { htmlFor: "nAddress", textContent: label("Address", f.address) }), el("input", { id: "nAddress" }));
+  if (f.birthDate !== "-") out.push(el("label", { htmlFor: "nBorn", textContent: label("Date of birth", f.birthDate) }), el("input", { id: "nBorn", type: "date" }));
+  if (f.gender !== "-") out.push(el("label", { htmlFor: "nGender", textContent: label("Gender", f.gender) }),
+    el("select", { id: "nGender" }, el("option", { value: "", textContent: "Choose" }), ...f.genders.map(g => el("option", { value: g, textContent: g }))));
+  if (f.idShown !== "-") out.push(el("label", { htmlFor: "nIdType", textContent: label("Photo ID shown", f.idShown) }),
+    el("select", { id: "nIdType", onchange: () => { $("nIdNumberRow").hidden = $("nIdType").value.startsWith("Aadhaar"); } },
+      el("option", { value: "", textContent: "Choose" }), ...f.idTypes.map(t => el("option", { value: t, textContent: t }))),
+    el("p", { className: "small", textContent: "Aadhaar: only a masked Aadhaar (last 4 digits shown) is taken, and its number is not typed." }),
+    el("div", { id: "nIdNumberRow" }, el("label", { htmlFor: "nIdNumber", textContent: "ID number" }), el("input", { id: "nIdNumber" })));
+  return out;
+}
+function customerDetails() {
+  const v = id => $(id) && !$(id).closest("[hidden]") ? ($(id).value.trim() || null) : null;
+  return { address: v("nAddress"), birthDate: v("nBorn"), gender: v("nGender"), idType: v("nIdType"), idNumber: v("nIdNumber") };
+}
 async function loadRate() { try { rate = (await api("GET", "/staff/rate-cards")).find(c => c.inUse)?.rate ?? null; } catch { } }
 // items grouped by list; loaded fresh when a form needs them
 async function fillItems(id) {
@@ -138,8 +161,9 @@ function showPc(r) {
       el("label", { htmlFor: "nName", textContent: "Name" }), el("input", { id: "nName" }),
       el("label", { htmlFor: "nPhone", textContent: "Phone number" }), el("input", { id: "nPhone", inputMode: "numeric" }),
       el("label", { htmlFor: "nPin", textContent: "PIN the customer chooses (4 digits or more)" }), el("input", { id: "nPin", inputMode: "numeric", type: "password" }),
+      ...customerFields(),
       el("div", { className: "row" }, el("button", { className: "quiet", textContent: "Add customer", onclick: act(() => api("POST", "/staff/users",
-        { role: 2, name: $("nName").value.trim(), phone: $("nPhone").value.trim(), pin: $("nPin").value }), "Customer added.") })));
+        { role: 2, name: $("nName").value.trim(), phone: $("nPhone").value.trim(), pin: $("nPin").value, details: customerDetails() }), "Customer added.") })));
   } else {
     p.push(el("p", { id: "live", textContent: liveText(r) }));
     const row = el("div", { className: "row" });
@@ -202,7 +226,7 @@ async function stop(r) {
 
 const tellWindow = () => window.chrome?.webview?.postMessage({ token }); // the counter program's alerts use this same login
 function signOut() { sessionStorage.removeItem("cafeToken"); token = null; tellWindow(); clearInterval(poll); $("app").hidden = true; $("login").hidden = false; }
-function start() { tellWindow(); $("login").hidden = true; $("app").hidden = false; loadRate(); refresh(); poll = setInterval(refresh, 3000); }
+function start() { tellWindow(); $("login").hidden = true; $("app").hidden = false; loadRate(); loadRegisterForm(); refresh(); poll = setInterval(refresh, 3000); }
 
 $("login").onsubmit = async e => {
   e.preventDefault();
@@ -403,7 +427,7 @@ async function showRegister() {
       registerMonths: parseInt($("reg_registerMonths").value, 10), connectionMonths: parseInt($("reg_connectionMonths").value, 10),
       websiteMonths: parseInt($("reg_websiteMonths").value, 10) });
     const save = async acceptRisk => {
-      try { await api("POST", "/staff/settings/register", { rules: read(), acceptRisk }); say("Register settings saved."); await showRegister(); }
+      try { await api("POST", "/staff/settings/register", { rules: read(), acceptRisk }); say("Register settings saved."); await loadRegisterForm(); await showRegister(); }
       catch (e) {
         say(e.message, false);
         if (!acceptRisk && /legal minimum/.test(e.message))
@@ -419,7 +443,7 @@ async function showRegister() {
         ...view.regions.map(x => el("option", { value: x.code, disabled: !x.available, selected: x.code === r.region,
           textContent: x.name + (x.available ? "" : " (not available yet)") }))),
       el("button", { textContent: "Use this region's defaults", onclick: async () => {
-        try { await api("POST", "/staff/settings/register/region", { region: $("reg_region").value }); say("Region defaults filled in."); await showRegister(); }
+        try { await api("POST", "/staff/settings/register/region", { region: $("reg_region").value }); say("Region defaults filled in."); await loadRegisterForm(); await showRegister(); }
         catch (e) { say(e.message, false); } } }),
       el("hr"),
       ...REGISTER_LEVELS.flatMap(([k, t]) => [el("label", { htmlFor: "reg_" + k, textContent: t }), level(k, r[k], levels)]),

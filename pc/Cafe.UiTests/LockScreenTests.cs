@@ -1107,6 +1107,39 @@ public sealed class ServerApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Counter_sign_up_follows_the_register_and_never_takes_an_Aadhaar_number()
+    {
+        var owner = await _rig.OwnerToken();
+        var staff = await _rig.StaffToken();
+        var ct = TestContext.Current.CancellationToken;
+        async Task<(int Status, string Text)> Post(string path, string token, object body)
+        {
+            using var m = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
+            m.Headers.Authorization = new("Bearer", token);
+            using var r = await _rig.Http.SendAsync(m, ct);
+            return ((int)r.StatusCode, await r.Content.ReadAsStringAsync(ct));
+        }
+        Assert.Equal(200, (await Post("/staff/settings/register/region", owner, new { region = "IN" })).Status);
+        using (var m = new HttpRequestMessage(HttpMethod.Get, "/staff/register-form"))
+        {
+            m.Headers.Authorization = new("Bearer", staff);
+            using var r = await _rig.Http.SendAsync(m, ct);
+            var form = System.Text.Json.JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct)).RootElement;
+            Assert.Equal("R", form.GetProperty("address").GetString());
+            Assert.Contains(form.GetProperty("idTypes").EnumerateArray(), t => t.GetString() == "Aadhaar (masked)");
+        }
+
+        var noDetails = await Post("/staff/users", staff, new { role = 2, name = "Meera", phone = "9000000006", pin = "5555" });
+        Assert.Equal(400, noDetails.Status);
+        Assert.Contains("The register needs", noDetails.Text);
+        var details = new { address = "4 Park Street, Kolkata", birthDate = "1999-02-11", gender = "Female", idType = "Aadhaar (masked)", idNumber = "999911112222" };
+        var withNumber = await Post("/staff/users", staff, new { role = 2, name = "Meera", phone = "9000000006", pin = "5555", details });
+        Assert.Equal(400, withNumber.Status);
+        Assert.Contains("Aadhaar number", withNumber.Text);
+        Assert.Equal(200, (await Post("/staff/users", staff, new { role = 2, name = "Meera", phone = "9000000006", pin = "5555", details = new { details.address, details.birthDate, details.gender, details.idType } })).Status);
+    }
+
+    [Fact]
     public async Task A_customer_PIN_does_not_open_the_counter_pages()
     {
         Assert.Equal(400, await _rig.TryStaffLogin("9000000003", "2222"));
